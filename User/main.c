@@ -55,7 +55,7 @@
 } while (0)
 
 /* ---------- 设置颜色 ----------
- * on_mask 中为 1 的位 → 输出低 → 点亮；其余位 → 输出高 → 熄灭
+ * on_mask 中为 1 的_位 → 输出 → 输出高 → 熄灭
  */
 #define SET_COLOR(on_mask) do {                              \
     GPIOB->BRR  = ((on_mask) & LED_MASK);                    \
