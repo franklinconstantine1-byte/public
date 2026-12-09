@@ -15,21 +15,6 @@ Section Cross References
     stm32f10x_gpio.o(i.GPIO_DeInit) refers to stm32f10x_rcc.o(i.RCC_APB2PeriphResetCmd) for RCC_APB2PeriphResetCmd
     stm32f10x_rcc.o(i.RCC_GetClocksFreq) refers to stm32f10x_rcc.o(.data) for APBAHBPrescTable
     stm32f10x_rcc.o(i.RCC_WaitForHSEStartUp) refers to stm32f10x_rcc.o(i.RCC_GetFlagStatus) for RCC_GetFlagStatus
-    buzzer.o(i.Buzzer_Beep) refers to buzzer.o(i.Buzzer_On) for Buzzer_On
-    buzzer.o(i.Buzzer_Beep) refers to delay.o(i.Delay_Ms) for Delay_Ms
-    buzzer.o(i.Buzzer_Beep) refers to buzzer.o(i.Buzzer_Off) for Buzzer_Off
-    buzzer.o(i.Buzzer_Init) refers to stm32f10x_rcc.o(i.RCC_APB2PeriphClockCmd) for RCC_APB2PeriphClockCmd
-    buzzer.o(i.Buzzer_Init) refers to stm32f10x_gpio.o(i.GPIO_Init) for GPIO_Init
-    buzzer.o(i.Buzzer_Init) refers to buzzer.o(i.Buzzer_Off) for Buzzer_Off
-    buzzer.o(i.Buzzer_Off) refers to stm32f10x_gpio.o(i.GPIO_ResetBits) for GPIO_ResetBits
-    buzzer.o(i.Buzzer_On) refers to stm32f10x_gpio.o(i.GPIO_SetBits) for GPIO_SetBits
-    delay.o(i.Delay_Init) refers to misc.o(i.SysTick_CLKSourceConfig) for SysTick_CLKSourceConfig
-    delay.o(i.Delay_Init) refers to system_stm32f10x.o(.data) for SystemCoreClock
-    delay.o(i.Delay_Init) refers to delay.o(.data) for fac_us
-    delay.o(i.Delay_Ms) refers to delay.o(i.SysTick_Wait) for SysTick_Wait
-    delay.o(i.Delay_Ms) refers to delay.o(.data) for fac_ms
-    delay.o(i.Delay_Us) refers to delay.o(i.SysTick_Wait) for SysTick_Wait
-    delay.o(i.Delay_Us) refers to delay.o(.data) for fac_us
     entry.o(.ARM.Collect$$$$00000000) refers (Special) to entry10a.o(.ARM.Collect$$$$0000000D) for __rt_final_cpp
     entry.o(.ARM.Collect$$$$00000000) refers (Special) to entry11a.o(.ARM.Collect$$$$0000000F) for __rt_final_exit
     entry.o(.ARM.Collect$$$$00000000) refers (Special) to entry7b.o(.ARM.Collect$$$$00000008) for _main_clock
@@ -111,17 +96,8 @@ Removing Unused input sections from the image.
     Removing stm32f10x_rcc.o(i.RCC_USBCLKConfig), (12 bytes).
     Removing stm32f10x_rcc.o(i.RCC_WaitForHSEStartUp), (56 bytes).
     Removing stm32f10x_rcc.o(.data), (20 bytes).
-    Removing buzzer.o(i.Buzzer_Beep), (40 bytes).
-    Removing buzzer.o(i.Buzzer_Init), (48 bytes).
-    Removing buzzer.o(i.Buzzer_Off), (20 bytes).
-    Removing buzzer.o(i.Buzzer_On), (20 bytes).
-    Removing delay.o(i.Delay_Init), (56 bytes).
-    Removing delay.o(i.Delay_Ms), (68 bytes).
-    Removing delay.o(i.Delay_Us), (68 bytes).
-    Removing delay.o(i.SysTick_Wait), (70 bytes).
-    Removing delay.o(.data), (8 bytes).
 
-69 unused section(s) (total 3320 bytes) removed from the image.
+60 unused section(s) (total 2922 bytes) removed from the image.
 
 ==============================================================================
 
@@ -131,27 +107,25 @@ Image Symbol Table
 
     Symbol Name                              Value     Ov Type        Size  Object(Section)
 
+    ../clib/microlib/init/entry.s            0x00000000   Number         0  entry10a.o ABSOLUTE
     ../clib/microlib/init/entry.s            0x00000000   Number         0  entry9b.o ABSOLUTE
     ../clib/microlib/init/entry.s            0x00000000   Number         0  entry9a.o ABSOLUTE
     ../clib/microlib/init/entry.s            0x00000000   Number         0  entry8b.o ABSOLUTE
     ../clib/microlib/init/entry.s            0x00000000   Number         0  entry8a.o ABSOLUTE
-    ../clib/microlib/init/entry.s            0x00000000   Number         0  entry11b.o ABSOLUTE
-    ../clib/microlib/init/entry.s            0x00000000   Number         0  entry.o ABSOLUTE
     ../clib/microlib/init/entry.s            0x00000000   Number         0  entry7b.o ABSOLUTE
     ../clib/microlib/init/entry.s            0x00000000   Number         0  entry7a.o ABSOLUTE
+    ../clib/microlib/init/entry.s            0x00000000   Number         0  entry.o ABSOLUTE
     ../clib/microlib/init/entry.s            0x00000000   Number         0  entry2.o ABSOLUTE
     ../clib/microlib/init/entry.s            0x00000000   Number         0  entry5.o ABSOLUTE
-    ../clib/microlib/init/entry.s            0x00000000   Number         0  entry11a.o ABSOLUTE
     ../clib/microlib/init/entry.s            0x00000000   Number         0  entry10b.o ABSOLUTE
-    ../clib/microlib/init/entry.s            0x00000000   Number         0  entry10a.o ABSOLUTE
+    ../clib/microlib/init/entry.s            0x00000000   Number         0  entry11a.o ABSOLUTE
+    ../clib/microlib/init/entry.s            0x00000000   Number         0  entry11b.o ABSOLUTE
     ..\..\Libraries\CMSIS\core_cm3.c         0x00000000   Number         0  core_cm3.o ABSOLUTE
     ..\..\Libraries\CMSIS\startup\startup_stm32f10x_hd.s 0x00000000   Number         0  startup_stm32f10x_hd.o ABSOLUTE
     ..\..\Libraries\CMSIS\system_stm32f10x.c 0x00000000   Number         0  system_stm32f10x.o ABSOLUTE
     ..\..\Libraries\FWlib\src\misc.c         0x00000000   Number         0  misc.o ABSOLUTE
     ..\..\Libraries\FWlib\src\stm32f10x_gpio.c 0x00000000   Number         0  stm32f10x_gpio.o ABSOLUTE
     ..\..\Libraries\FWlib\src\stm32f10x_rcc.c 0x00000000   Number         0  stm32f10x_rcc.o ABSOLUTE
-    ..\..\User\buzzer.c                      0x00000000   Number         0  buzzer.o ABSOLUTE
-    ..\..\User\delay.c                       0x00000000   Number         0  delay.o ABSOLUTE
     ..\..\User\main.c                        0x00000000   Number         0  main.o ABSOLUTE
     ..\\..\\Libraries\\CMSIS\\core_cm3.c     0x00000000   Number         0  core_cm3.o ABSOLUTE
     dc.s                                     0x00000000   Number         0  dc.o ABSOLUTE
@@ -300,26 +274,26 @@ Memory Map of the image
     Base Addr    Size         Type   Attr      Idx    E Section Name        Object
 
     0x08000000   0x00000130   Data   RO            3    RESET               startup_stm32f10x_hd.o
-    0x08000130   0x00000000   Code   RO          570  * .ARM.Collect$$$$00000000  mc_w.l(entry.o)
-    0x08000130   0x00000004   Code   RO          573    .ARM.Collect$$$$00000001  mc_w.l(entry2.o)
-    0x08000134   0x00000004   Code   RO          576    .ARM.Collect$$$$00000004  mc_w.l(entry5.o)
-    0x08000138   0x00000000   Code   RO          578    .ARM.Collect$$$$00000008  mc_w.l(entry7b.o)
-    0x08000138   0x00000000   Code   RO          580    .ARM.Collect$$$$0000000A  mc_w.l(entry8b.o)
-    0x08000138   0x00000008   Code   RO          581    .ARM.Collect$$$$0000000B  mc_w.l(entry9a.o)
-    0x08000140   0x00000000   Code   RO          583    .ARM.Collect$$$$0000000D  mc_w.l(entry10a.o)
-    0x08000140   0x00000000   Code   RO          585    .ARM.Collect$$$$0000000F  mc_w.l(entry11a.o)
-    0x08000140   0x00000004   Code   RO          574    .ARM.Collect$$$$00002712  mc_w.l(entry2.o)
+    0x08000130   0x00000000   Code   RO          503  * .ARM.Collect$$$$00000000  mc_w.l(entry.o)
+    0x08000130   0x00000004   Code   RO          506    .ARM.Collect$$$$00000001  mc_w.l(entry2.o)
+    0x08000134   0x00000004   Code   RO          509    .ARM.Collect$$$$00000004  mc_w.l(entry5.o)
+    0x08000138   0x00000000   Code   RO          511    .ARM.Collect$$$$00000008  mc_w.l(entry7b.o)
+    0x08000138   0x00000000   Code   RO          513    .ARM.Collect$$$$0000000A  mc_w.l(entry8b.o)
+    0x08000138   0x00000008   Code   RO          514    .ARM.Collect$$$$0000000B  mc_w.l(entry9a.o)
+    0x08000140   0x00000000   Code   RO          516    .ARM.Collect$$$$0000000D  mc_w.l(entry10a.o)
+    0x08000140   0x00000000   Code   RO          518    .ARM.Collect$$$$0000000F  mc_w.l(entry11a.o)
+    0x08000140   0x00000004   Code   RO          507    .ARM.Collect$$$$00002712  mc_w.l(entry2.o)
     0x08000144   0x00000024   Code   RO            4    .text               startup_stm32f10x_hd.o
-    0x08000168   0x00000024   Code   RO          587    .text               mc_w.l(init.o)
+    0x08000168   0x00000024   Code   RO          520    .text               mc_w.l(init.o)
     0x0800018c   0x00000008   Code   RO           24    i.SetSysClock       system_stm32f10x.o
     0x08000194   0x000000e0   Code   RO           25    i.SetSysClockTo72   system_stm32f10x.o
     0x08000274   0x00000060   Code   RO           27    i.SystemInit        system_stm32f10x.o
-    0x080002d4   0x0000000e   Code   RO          591    i.__scatterload_copy  mc_w.l(handlers.o)
-    0x080002e2   0x00000002   Code   RO          592    i.__scatterload_null  mc_w.l(handlers.o)
-    0x080002e4   0x0000000e   Code   RO          593    i.__scatterload_zeroinit  mc_w.l(handlers.o)
+    0x080002d4   0x0000000e   Code   RO          524    i.__scatterload_copy  mc_w.l(handlers.o)
+    0x080002e2   0x00000002   Code   RO          525    i.__scatterload_null  mc_w.l(handlers.o)
+    0x080002e4   0x0000000e   Code   RO          526    i.__scatterload_zeroinit  mc_w.l(handlers.o)
     0x080002f2   0x00000002   PAD
     0x080002f4   0x000002e0   Code   RO          491    i.main              main.o
-    0x080005d4   0x00000010   Data   RO          589    Region$$Table       anon$$obj.o
+    0x080005d4   0x00000010   Data   RO          522    Region$$Table       anon$$obj.o
 
 
     Execution Region RW_IRAM1 (Base: 0x20000000, Size: 0x00000400, Max: 0x00010000, ABSOLUTE)
