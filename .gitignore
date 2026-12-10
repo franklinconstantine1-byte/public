@@ -1,0 +1,19 @@
+# Keil / ARMCC generated files (do not push)
+Output/*.o
+Output/*.crf
+Output/*.d
+Output/*.axf
+Output/*.dep
+Output/*.lnp
+Output/*.sct
+Output/*.htm
+Output/*.log
+Output/*.map
+Output/*.__i
+Output/_build/
+Output/_build_lib/
+Listing/*.map
+
+# Local-only folders and per-user IDE files
+_backup_20261210/
+*.uvguix.*
