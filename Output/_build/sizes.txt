@@ -1,0 +1,9 @@
+
+========================================================================
+
+** Object/Image Component Sizes
+
+      Code (inc. data)   RO Data    RW Data    ZI Data      Debug   Object Name
+
+      1610        152        422         40       1664      10934   D:/gongchengmoban/Demo_Code/Output/_build/fw.axf
+      1610        152        422         40          0          0   ROM Totals for D:/gongchengmoban/Demo_Code/Output/_build/fw.axf
