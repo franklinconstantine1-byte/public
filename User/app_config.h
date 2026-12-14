@@ -39,7 +39,7 @@
                              RCC_APB2Periph_GPIOB | \
                              RCC_APB2Periph_GPIOC)
 
-/* ---------------- 外部中断按键（mod_key_irq 模块） ----------------
+/* ---------------- 外部中断按键（mod_irq_ctrl 模块） ----------------
  * 复用同一组物理按键，PA0 -> EXTI0，PC13 -> EXTI13（EXTI15_10 共用向量）。
  * 按下为高电平，因此用上升沿触发；EXTI / NVIC 的具体配置集中在 bsp.c。
  * 换板子时改这里的端口源、引脚源、中断线与 IRQn 即可。 */
@@ -56,12 +56,31 @@
 #define KEYIRQ_NVIC_PREEMPTION  1u
 #define KEYIRQ_NVIC_SUB         1u
 
+/* ---------------- 串口回响（mod_uart_echo 模块） ----------------
+ * 野火指南者板载 USB 转串口（CH340）接 USART1：PA9 = TX，PA10 = RX。
+ * 若你的板子转串口接在别的 USART / 别的引脚，只改这一段宏，
+ * bsp.c 和 mod_uart_echo.c 一行都不用动（ISR 名字要跟着改成 XXX_IRQHandler）。
+ */
+#define UART_ECHO_PORT          USART1
+#define UART_ECHO_BAUDRATE      115200u
+#define UART_ECHO_GPIO_PORT     GPIOA
+#define UART_ECHO_TX_PIN        GPIO_Pin_9
+#define UART_ECHO_RX_PIN        GPIO_Pin_10
+#define UART_ECHO_GPIO_RCC      RCC_APB2Periph_GPIOA
+#define UART_ECHO_USART_RCC     RCC_APB2Periph_USART1
+#define UART_ECHO_IRQn          USART1_IRQn
+#define UART_ECHO_NVIC_PREEMPTION  1u
+#define UART_ECHO_NVIC_SUB         1u
+
+#define UART_ECHO_BUF_SIZE      64u     /* 收 / 发环形缓冲各 64 字节 */
+#define UART_ECHO_MAX_PER_TICK  8u      /* 每轮主循环最多回显几个字节 */
+
 /* ---------------- 时基与行为参数 ---------------- */
 
 /* 按键驱动选择：同一组物理按键只能由一套驱动消费，
  * 否则一次按下会同时触发"轮询事件"和"中断事件"两套逻辑。
  *   0 = 轮询扫描（原 K1 控七色闪烁 / K2 控 SOS）
- *   1 = 外部中断（新增 mod_key_irq：K1 切色 / K2 关灯）
+ *   1 = 外部中断（mod_irq_ctrl：K1 控灯 / K2 控蜂鸣器）
  * 改这个宏即可整体切换，不用改任何 .c 代码。 */
 #define APP_KEY_DRIVER      1u
 

@@ -2,14 +2,15 @@
 #include "stm32f10x_rcc.h"
 #include "stm32f10x_gpio.h"
 #include "stm32f10x_exti.h"
+#include "stm32f10x_usart.h"
 #include "misc.h"
 
 /* =========================================================================
  * bsp.c  硬件抽象层实现（唯一直接使用标准库函数的地方）
  *
- * 注意：SysTick_Handler 定义在本文件。若 Keil 工程的 USER 组里还加入了
- * stm32f10x_it.c，请把该文件中的空 SysTick_Handler 删掉或把该文件移出
- * 工程，否则会重复定义（原版 main_k1LED_K2SOS_lib.c 也是这样处理的）。
+ * 注意：SysTick_Handler / EXTIx_IRQHandler / USART1_IRQHandler 都定义在本文件。
+ * 若 Keil 工程的 USER 组里还加入了 stm32f10x_it.c，请把该文件中的同名空
+ * 函数删掉或把该文件移出工程，否则会重复定义。
  * ========================================================================= */
 
 static volatile uint32_t g_ms = 0u;
@@ -179,5 +180,152 @@ void EXTI15_10_IRQHandler(void)
     {
         EXTI_ClearITPendingBit(KEYIRQ2_LINE);
         g_keyirq_evt |= BSP_KEYIRQ_EVT_K2;
+    }
+}
+
+/* =========================================================================
+ * 串口 USART1 的硬件层部分（回响实验）
+ *   - 初始化 GPIO / USART / NVIC，配置集中在 app_config.h
+ *   - RXNE 中断：只读 DR 并入接收环形缓冲，绝不在这里做业务
+ *   - TXE 中断：从发送环形缓冲取一个字节写 DR，队空就关掉 TXE 中断
+ *   - 主循环通过 TryGet / TryPut 与中断交换数据，两边都不原地等待
+ * 收、发各一个环形缓冲，单生产者 / 单消费者，无需互斥锁；
+ * 缓冲满时丢弃新字节：宁可丢一个字节，也绝不让中断卡住。
+ * 换串口时，把下面的 USART1_IRQHandler 改成对应的 XXX_IRQHandler。
+ * ========================================================================= */
+
+typedef struct
+{
+    volatile unsigned char  buf[UART_ECHO_BUF_SIZE];
+    volatile unsigned short head;   /* 写入端 */
+    volatile unsigned short tail;   /* 读出端 */
+} UartRing_t;
+
+static UartRing_t s_uartRx;
+static UartRing_t s_uartTx;
+
+static unsigned short RingNext(unsigned short i)
+{
+    i++;
+    if (i >= (unsigned short)UART_ECHO_BUF_SIZE)
+    {
+        i = 0u;
+    }
+    return i;
+}
+
+static unsigned char RingPush(UartRing_t *r, unsigned char ch)
+{
+    unsigned short next = RingNext(r->head);
+
+    if (next == r->tail)        /* 满 */
+    {
+        return 0u;
+    }
+    r->buf[r->head] = ch;
+    r->head = next;
+    return 1u;
+}
+
+static unsigned char RingPop(UartRing_t *r, unsigned char *ch)
+{
+    if (r->tail == r->head)     /* 空 */
+    {
+        return 0u;
+    }
+    *ch = r->buf[r->tail];
+    r->tail = RingNext(r->tail);
+    return 1u;
+}
+
+void BSP_USART_Init(void)
+{
+    GPIO_InitTypeDef  gpio;
+    USART_InitTypeDef uart;
+    NVIC_InitTypeDef  nvic;
+
+    s_uartRx.head = 0u;
+    s_uartRx.tail = 0u;
+    s_uartTx.head = 0u;
+    s_uartTx.tail = 0u;
+
+    RCC_APB2PeriphClockCmd((uint32_t)(UART_ECHO_GPIO_RCC | UART_ECHO_USART_RCC), ENABLE);
+
+    /* PA9 = USART1_TX：复用推挽输出 */
+    gpio.GPIO_Pin   = UART_ECHO_TX_PIN;
+    gpio.GPIO_Mode  = GPIO_Mode_AF_PP;
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init(UART_ECHO_GPIO_PORT, &gpio);
+
+    /* PA10 = USART1_RX：浮空输入（板载电平转换已保证空闲电平） */
+    gpio.GPIO_Pin  = UART_ECHO_RX_PIN;
+    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;
+    GPIO_Init(UART_ECHO_GPIO_PORT, &gpio);
+
+    uart.USART_BaudRate            = UART_ECHO_BAUDRATE;
+    uart.USART_WordLength          = USART_WordLength_8b;
+    uart.USART_StopBits            = USART_StopBits_1;
+    uart.USART_Parity              = USART_Parity_No;
+    uart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;
+    uart.USART_Mode                = (uint16_t)(USART_Mode_Rx | USART_Mode_Tx);
+    USART_Init(UART_ECHO_PORT, &uart);
+
+    nvic.NVIC_IRQChannel                    = UART_ECHO_IRQn;
+    nvic.NVIC_IRQChannelPreemptionPriority = UART_ECHO_NVIC_PREEMPTION;
+    nvic.NVIC_IRQChannelSubPriority        = UART_ECHO_NVIC_SUB;
+    nvic.NVIC_IRQChannelCmd                = ENABLE;
+    NVIC_Init(&nvic);
+
+    USART_ITConfig(UART_ECHO_PORT, USART_IT_RXNE, ENABLE);
+    USART_Cmd(UART_ECHO_PORT, ENABLE);
+}
+
+unsigned char BSP_USART_TryGetChar(unsigned char *ch)
+{
+    unsigned char ok;
+
+    __disable_irq();
+    ok = RingPop(&s_uartRx, ch);
+    __enable_irq();
+    return ok;
+}
+
+unsigned char BSP_USART_TryPutChar(unsigned char ch)
+{
+    unsigned char ok;
+
+    __disable_irq();
+    ok = RingPush(&s_uartTx, ch);
+    __enable_irq();
+    if (ok != 0u)
+    {
+        /* 每次入队都重新打开 TXE 中断：队空时中断会把自己关掉，
+         * 下一批数据到达必须再打开，否则字节会永远卡在缓冲里。 */
+        USART_ITConfig(UART_ECHO_PORT, USART_IT_TXE, ENABLE);
+    }
+    return ok;
+}
+
+void USART1_IRQHandler(void)
+{
+    unsigned char ch;
+
+    if (USART_GetITStatus(UART_ECHO_PORT, USART_IT_RXNE) != RESET)
+    {
+        /* 读 DR 会自动清 RXNE 标志，不需要手动清 */
+        ch = (unsigned char)USART_ReceiveData(UART_ECHO_PORT);
+        (void)RingPush(&s_uartRx, ch);
+    }
+
+    if (USART_GetITStatus(UART_ECHO_PORT, USART_IT_TXE) != RESET)
+    {
+        if (RingPop(&s_uartTx, &ch) != 0u)
+        {
+            USART_SendData(UART_ECHO_PORT, (uint16_t)ch);
+        }
+        else
+        {
+            USART_ITConfig(UART_ECHO_PORT, USART_IT_TXE, DISABLE);
+        }
     }
 }
