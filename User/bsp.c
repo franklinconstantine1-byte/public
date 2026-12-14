@@ -1,6 +1,7 @@
 #include "bsp.h"
 #include "stm32f10x_rcc.h"
 #include "stm32f10x_gpio.h"
+#include "stm32f10x_exti.h"
 #include "misc.h"
 
 /* =========================================================================
@@ -12,6 +13,10 @@
  * ========================================================================= */
 
 static volatile uint32_t g_ms = 0u;
+
+/* 外部中断投递的事件位：只在中断里置位，主循环里原子取走。
+ * volatile 保证编译器不把主循环的读优化成寄存器缓存。 */
+static volatile unsigned char g_keyirq_evt = 0u;
 
 /* SysTick 1ms 中断：启动时基，所有模块共用这一个时间源 */
 void SysTick_Handler(void)
@@ -108,4 +113,71 @@ void BSP_Init(void)
 
     /* 6. SysTick 1ms 中断：72000000 / 1000 = 72000 个 HCLK 周期 */
     SysTick_Config(SystemCoreClock / TICK_HZ);
+}
+
+/* =========================================================================
+ * 外部中断按键的硬件层部分
+ *   - 初始化 AFIO / EXTI / NVIC（芯片相关配置集中在这里）
+ *   - 中断服务程序极短：判标志 -> 清标志 -> 置事件位，绝不延时、不做业务
+ *   - 主循环通过 BSP_KeyIrq_FetchEvents() 一次性取走事件
+ * ========================================================================= */
+
+void BSP_KeyIrq_Init(void)
+{
+    EXTI_InitTypeDef exti;
+    NVIC_InitTypeDef nvic;
+
+    /* AFIO 时钟是 EXTI 引脚映射的前提，原 BSP_Init 只开了 GPIO 时钟 */
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_AFIO, ENABLE);
+
+    GPIO_EXTILineConfig(KEYIRQ1_PORT_SRC, KEYIRQ1_PIN_SRC);
+    GPIO_EXTILineConfig(KEYIRQ2_PORT_SRC, KEYIRQ2_PIN_SRC);
+
+    exti.EXTI_Mode    = EXTI_Mode_Interrupt;
+    exti.EXTI_Trigger = EXTI_Trigger_Rising;   /* 按下为高电平 */
+    exti.EXTI_LineCmd = ENABLE;
+
+    exti.EXTI_Line = KEYIRQ1_LINE;
+    EXTI_Init(&exti);
+    exti.EXTI_Line = KEYIRQ2_LINE;
+    EXTI_Init(&exti);
+
+    nvic.NVIC_IRQChannelPreemptionPriority = KEYIRQ_NVIC_PREEMPTION;
+    nvic.NVIC_IRQChannelSubPriority        = KEYIRQ_NVIC_SUB;
+    nvic.NVIC_IRQChannelCmd                = ENABLE;
+
+    nvic.NVIC_IRQChannel = KEYIRQ1_IRQn;
+    NVIC_Init(&nvic);
+    nvic.NVIC_IRQChannel = KEYIRQ2_IRQn;
+    NVIC_Init(&nvic);
+}
+
+unsigned char BSP_KeyIrq_FetchEvents(void)
+{
+    unsigned char e;
+
+    /* 关中断只是为了"取走 + 清零"这一小段原子性，不占用 CPU 时间 */
+    __disable_irq();
+    e = g_keyirq_evt;
+    g_keyirq_evt = 0u;
+    __enable_irq();
+    return e;
+}
+
+void EXTI0_IRQHandler(void)
+{
+    if (EXTI_GetITStatus(KEYIRQ1_LINE) != RESET)
+    {
+        EXTI_ClearITPendingBit(KEYIRQ1_LINE);
+        g_keyirq_evt |= BSP_KEYIRQ_EVT_K1;
+    }
+}
+
+void EXTI15_10_IRQHandler(void)
+{
+    if (EXTI_GetITStatus(KEYIRQ2_LINE) != RESET)
+    {
+        EXTI_ClearITPendingBit(KEYIRQ2_LINE);
+        g_keyirq_evt |= BSP_KEYIRQ_EVT_K2;
+    }
 }

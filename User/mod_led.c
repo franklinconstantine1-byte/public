@@ -27,11 +27,16 @@ typedef struct
 /* static 上下文：别的模块拿不到，也不会误改 */
 static LedCtx_t s_led;
 
+/* LED 硬件占用仲裁：1 = 手动静态色接管，七色闪烁 Task 直接让出。
+ * 同一时刻只允许一个"主人"写 LED，避免两个模块互相覆盖输出。 */
+static unsigned char s_manual = 0u;
+
 void MOD_LED_Init(void)
 {
     s_led.run  = 0u;
     s_led.step = 0u;
     s_led.next = 0u;
+    s_manual   = 0u;
     BSP_LED_AllOff();
 }
 
@@ -41,6 +46,7 @@ void MOD_LED_Start(void)
     {
         return;                     /* 已在运行，重复调用无副作用 */
     }
+    s_manual   = 0u;                /* 闪烁接管，手动静态色让位 */
     s_led.run  = 1u;
     s_led.step = 0u;
     s_led.next = BSP_GetTick();     /* 立即显示第一种颜色 */
@@ -66,6 +72,10 @@ void MOD_LED_Task(void)
 {
     uint32_t now;
 
+    if (s_manual != 0u)
+    {
+        return;                     /* 静态色由别的模块接管，本状态机彻底让出 */
+    }
     if (s_led.run == 0u || !BSP_TimeReached(s_led.next))
     {
         return;                     /* 时间没到，立刻让出 CPU */
@@ -89,4 +99,30 @@ void MOD_LED_Task(void)
     {
         s_led.step = 0u;
     }
+}
+
+void MOD_LED_ManualSet(unsigned char colorIndex)
+{
+    if (colorIndex >= MOD_LED_COLOR_COUNT)
+    {
+        colorIndex = 0u;
+    }
+    if (s_led.run != 0u)            /* 闪烁在运行：先让它退出并复位状态机 */
+    {
+        s_led.run  = 0u;
+        s_led.step = 0u;
+    }
+    s_manual = 1u;
+    BSP_LED_SetColor(COLOR_TABLE[colorIndex]);
+}
+
+void MOD_LED_ManualOff(void)
+{
+    s_manual = 0u;                  /* 归还控制权 */
+    if (s_led.run != 0u)
+    {
+        s_led.run  = 0u;
+        s_led.step = 0u;
+    }
+    BSP_LED_AllOff();
 }

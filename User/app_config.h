@@ -39,7 +39,31 @@
                              RCC_APB2Periph_GPIOB | \
                              RCC_APB2Periph_GPIOC)
 
+/* ---------------- 外部中断按键（mod_key_irq 模块） ----------------
+ * 复用同一组物理按键，PA0 -> EXTI0，PC13 -> EXTI13（EXTI15_10 共用向量）。
+ * 按下为高电平，因此用上升沿触发；EXTI / NVIC 的具体配置集中在 bsp.c。
+ * 换板子时改这里的端口源、引脚源、中断线与 IRQn 即可。 */
+#define KEYIRQ1_PORT_SRC    GPIO_PortSourceGPIOA
+#define KEYIRQ1_PIN_SRC     GPIO_PinSource0
+#define KEYIRQ1_LINE        EXTI_Line0
+#define KEYIRQ1_IRQn        EXTI0_IRQn
+
+#define KEYIRQ2_PORT_SRC    GPIO_PortSourceGPIOC
+#define KEYIRQ2_PIN_SRC     GPIO_PinSource13
+#define KEYIRQ2_LINE        EXTI_Line13
+#define KEYIRQ2_IRQn        EXTI15_10_IRQn
+
+#define KEYIRQ_NVIC_PREEMPTION  1u
+#define KEYIRQ_NVIC_SUB         1u
+
 /* ---------------- 时基与行为参数 ---------------- */
+
+/* 按键驱动选择：同一组物理按键只能由一套驱动消费，
+ * 否则一次按下会同时触发"轮询事件"和"中断事件"两套逻辑。
+ *   0 = 轮询扫描（原 K1 控七色闪烁 / K2 控 SOS）
+ *   1 = 外部中断（新增 mod_key_irq：K1 切色 / K2 关灯）
+ * 改这个宏即可整体切换，不用改任何 .c 代码。 */
+#define APP_KEY_DRIVER      1u
 
 #define TICK_HZ             1000u           /* SysTick 1ms 一次 */
 #define DEBOUNCE_MS         20u             /* 按键软件消抖 */

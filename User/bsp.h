@@ -27,4 +27,12 @@ void            BSP_BeepOff(void);
 unsigned char   BSP_Key1_IsPressed(void);
 unsigned char   BSP_Key2_IsPressed(void);
 
+/* ---------------- 外部中断按键（硬件层只投递事件，不做业务） ----------------
+ * 中断服务程序里只清标志 + 置事件位；消抖、决策、LED 输出全在模块层。 */
+#define BSP_KEYIRQ_EVT_K1   0x01u
+#define BSP_KEYIRQ_EVT_K2   0x02u
+
+void            BSP_KeyIrq_Init(void);
+unsigned char   BSP_KeyIrq_FetchEvents(void);  /* 原子取走并清零事件位 */
+
 #endif /* BSP_H */

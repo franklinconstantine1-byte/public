@@ -467,6 +467,11 @@
               <FileType>1</FileType>
               <FilePath>..\..\Libraries\FWlib\src\stm32f10x_rcc.c</FilePath>
             </File>
+            <File>
+              <FileName>stm32f10x_exti.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Libraries\FWlib\src\stm32f10x_exti.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -496,6 +501,11 @@
               <FileName>mod_sos.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\User\mod_sos.c</FilePath>
+            </File>
+            <File>
+              <FileName>mod_key_irq.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\mod_key_irq.c</FilePath>
             </File>
           </Files>
         </Group>
