@@ -35,11 +35,4 @@ unsigned char   BSP_Key2_IsPressed(void);
 void            BSP_KeyIrq_Init(void);
 unsigned char   BSP_KeyIrq_FetchEvents(void);  /* 原子取走并清零事件位 */
 
-/* ---------------- 串口（硬件层只做收发投递，不做回响业务） ----------------
- * RXNE 中断把收到的字节放进环形缓冲，主循环用 TryGet 取走；
- * 发送也走环形缓冲 + TXE 中断，主循环只 TryPut，绝不原地等 TXE。 */
-void            BSP_USART_Init(void);
-unsigned char   BSP_USART_TryGetChar(unsigned char *ch);  /* 1 = 取到一个字节 */
-unsigned char   BSP_USART_TryPutChar(unsigned char ch);   /* 1 = 成功放入发送队列 */
-
 #endif /* BSP_H */

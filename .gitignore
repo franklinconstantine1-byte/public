@@ -12,7 +12,10 @@ Output/*.map
 Output/*.__i
 Output/_build/
 Output/_build_lib/
+Output/UartEcho/
+Listing/UartEcho/
 Listing/*.map
+*.dbgconf
 
 # Local-only folders and per-user IDE files
 _backup_20261210/

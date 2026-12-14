@@ -56,25 +56,6 @@
 #define KEYIRQ_NVIC_PREEMPTION  1u
 #define KEYIRQ_NVIC_SUB         1u
 
-/* ---------------- 串口回响（mod_uart_echo 模块） ----------------
- * 野火指南者板载 USB 转串口（CH340）接 USART1：PA9 = TX，PA10 = RX。
- * 若你的板子转串口接在别的 USART / 别的引脚，只改这一段宏，
- * bsp.c 和 mod_uart_echo.c 一行都不用动（ISR 名字要跟着改成 XXX_IRQHandler）。
- */
-#define UART_ECHO_PORT          USART1
-#define UART_ECHO_BAUDRATE      115200u
-#define UART_ECHO_GPIO_PORT     GPIOA
-#define UART_ECHO_TX_PIN        GPIO_Pin_9
-#define UART_ECHO_RX_PIN        GPIO_Pin_10
-#define UART_ECHO_GPIO_RCC      RCC_APB2Periph_GPIOA
-#define UART_ECHO_USART_RCC     RCC_APB2Periph_USART1
-#define UART_ECHO_IRQn          USART1_IRQn
-#define UART_ECHO_NVIC_PREEMPTION  1u
-#define UART_ECHO_NVIC_SUB         1u
-
-#define UART_ECHO_BUF_SIZE      64u     /* 收 / 发环形缓冲各 64 字节 */
-#define UART_ECHO_MAX_PER_TICK  8u      /* 每轮主循环最多回显几个字节 */
-
 /* ---------------- 时基与行为参数 ---------------- */
 
 /* 按键驱动选择：同一组物理按键只能由一套驱动消费，
