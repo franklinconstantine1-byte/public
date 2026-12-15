@@ -11,6 +11,9 @@
  *   mod_led.c / .h      RGB 七色闪烁 + 手动静态色仲裁（功能文件 2）
  *   mod_sos.c / .h      SOS 报警（功能文件 3）
  *   mod_irq_ctrl.c/.h   外部中断按键：K1 控灯、K2 控蜂鸣器（功能文件 4）
+ *   bsp_uart.c / .h     USART1 串口硬件层（含 USART1_IRQHandler）
+ *   ringbuf.c / .h      通用环形字节队列（串口收发共用）
+ *   mod_echo.c / .h     串口回显业务（功能文件 5）
  *   main.c              只做初始化 + 事件分发 + 轮询调度
  *
  * 【中断控灯 + 中断控蜂鸣器】APP_KEY_DRIVER = 1（见 app_config.h）
@@ -29,7 +32,8 @@
  *   有源蜂鸣器：PA8（高电平响）
  *
  * 【Keil 工程】USER 组需包含 bsp.c、mod_key.c、mod_led.c、mod_sos.c、
- *   mod_irq_ctrl.c；FWLB 组需包含 stm32f10x_exti.c。
+ *   mod_irq_ctrl.c、bsp_uart.c、ringbuf.c、mod_echo.c；FWLB 组需包含
+ *   stm32f10x_exti.c 与 stm32f10x_usart.c。
  *   编译宏 STM32F10X_HD + USE_STDPERIPH_DRIVER，include 路径含 User。
  *   若 USER 组里还加入了 stm32f10x_it.c，请把其中空的同名中断函数删掉
  *   或把该文件移出工程，否则与 bsp.c 的定义重复。
@@ -40,6 +44,7 @@
 #include "mod_led.h"
 #include "mod_sos.h"
 #include "mod_irq_ctrl.h"
+#include "mod_echo.h"
 
 int main(void)
 {
@@ -47,6 +52,7 @@ int main(void)
     BSP_Init();
     MOD_LED_Init();
     MOD_SOS_Init();
+    MOD_Echo_Init();         /* 串口回显：初始化 USART1 与收发队列 */
 
 #if (APP_KEY_DRIVER == 1u)
     MOD_IrqCtrl_Init();      /* 中断按键：配置 AFIO / EXTI / NVIC，复位两路输出 */
@@ -59,8 +65,6 @@ int main(void)
 #if (APP_KEY_DRIVER == 1u)
         /* 事件由 EXTI 投递，Task 里消抖与分发，全部非阻塞 */
         MOD_IrqCtrl_Task();  /* K1 -> 灯，K2 -> 蜂鸣器 */
-        MOD_LED_Task();      /* 静态色时立即返回；闪烁模式则按状态机接管 */
-        MOD_SOS_Task();      /* K2 启动后驱动 SOS 节奏；未启动立即返回 */
 #else
         KeyEvt_t evt;        /* C90：变量声明在块首 */
 
@@ -76,11 +80,13 @@ int main(void)
             if (MOD_SOS_IsRunning() != 0u) { MOD_SOS_Stop();  }
             else                          { MOD_SOS_Start(); }
         }
-
-        /* 统一调度：每个 Task 都非阻塞，跑完立刻让出 CPU
-         * 以后新增功能 = 新增一对 .c/.h，在这里加一行 XXX_Task() */
-        MOD_LED_Task();
-        MOD_SOS_Task();
 #endif
+
+        /* 统一调度：每个 Task 都非阻塞，跑完立刻让出 CPU。
+         * LED / SOS / Echo 与按键驱动模式无关，两种模式每轮各执行一次；
+         * 以后新增功能 = 新增一对 .c/.h，在这里加一行 XXX_Task() */
+        MOD_LED_Task();      /* 静态色时立即返回；闪烁模式则按状态机接管 */
+        MOD_SOS_Task();      /* K2 启动后驱动 SOS 节奏；未启动立即返回 */
+        MOD_Echo_Task();     /* 串口回显：非阻塞，每轮限量处理 */
     }
 }

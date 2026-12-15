@@ -79,4 +79,34 @@
 #define SOS_CHAR_GAP_MS     600u            /* 字母间隔 */
 #define SOS_CYCLE_GAP_MS    1200u           /* 两轮之间静音 */
 
+/* ---------------- 串口回显（mod_echo / bsp_uart 模块） ----------------
+ * USART1，PA9 = TX，PA10 = RX，115200 / 8N1 / 无流控。
+ * 收、发各一个环形队列，容量见 ringbuf.h 的 RINGBUF_CAPACITY。
+ * 换板子 / 换参数只改这里。 */
+#define UART1_BAUDRATE      115200u
+#define UART1_GPIO_PORT     GPIOA
+#define UART1_TX_PIN        GPIO_Pin_9      /* PA9  = USART1_TX */
+#define UART1_RX_PIN        GPIO_Pin_10     /* PA10 = USART1_RX */
+#define UART1_GPIO_RCC      RCC_APB2Periph_GPIOA
+
+/* USART1 中断优先级：与按键中断同抢占、不同子，互不打断、各自排队 */
+#define UART1_NVIC_PREEMPTION  1u
+#define UART1_NVIC_SUB         2u
+
+/* 每轮主循环最多回显几个字节，避免独占 CPU */
+#define UART1_MAX_PER_TASK  8u
+
+/* =========================================================================
+ * 中断优先级总表（NVIC_PriorityGroup_2：抢占 2 位 / 子 2 位，各 0..3）
+ *   ---------------------------------------------------------------------
+ *   中断              抢占  子   说明
+ *   ---------------------------------------------------------------------
+ *   EXTI0 / EXTI15_10  1     1   按键（K1 控灯 / K2 控蜂鸣器）
+ *   USART1             1     2   串口回显
+ *   SysTick            3     3   1ms 时基，最低，不打断任何业务
+ *   ---------------------------------------------------------------------
+ *   规则：抢占级能打断别人，子级只能排队不能打断；同抢占不同子即"互不干扰"。
+ *   优先级分组由 bsp.c 的 BSP_Init() 统一调用 NVIC_PriorityGroupConfig 设置。
+ * ========================================================================= */
+
 #endif /* APP_CONFIG_H */

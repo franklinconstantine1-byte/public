@@ -84,6 +84,11 @@ void BSP_Init(void)
 {
     GPIO_InitTypeDef gpio;
 
+    /* 0. 先设定中断优先级分组：抢占 2 位 / 子 2 位。
+     *    必须在任何 NVIC_Init() 之前调用，否则后面各模块设置的
+     *    抢占 / 子优先级会被按默认分组错误解释。优先级总表见 app_config.h。 */
+    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);
+
     /* 1. 开 GPIOA / GPIOB / GPIOC 时钟 */
     RCC_APB2PeriphClockCmd(APP_GPIO_RCC, ENABLE);
 
@@ -155,12 +160,15 @@ void BSP_KeyIrq_Init(void)
 unsigned char BSP_KeyIrq_FetchEvents(void)
 {
     unsigned char e;
+    uint32_t pm;
 
-    /* 关中断只是为了"取走 + 清零"这一小段原子性，不占用 CPU 时间 */
+    /* "取走 + 清零"这一段要原子：先记住当前中断开关状态，
+     * 结束时原样恢复，避免无条件 __enable_irq() 把外层已关的中断偷偷打开。 */
+    pm = __get_PRIMASK();
     __disable_irq();
     e = g_keyirq_evt;
     g_keyirq_evt = 0u;
-    __enable_irq();
+    __set_PRIMASK(pm);
     return e;
 }
 

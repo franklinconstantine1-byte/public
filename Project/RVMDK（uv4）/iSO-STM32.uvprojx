@@ -472,6 +472,11 @@
               <FileType>1</FileType>
               <FilePath>..\..\Libraries\FWlib\src\stm32f10x_exti.c</FilePath>
             </File>
+            <File>
+              <FileName>stm32f10x_usart.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Libraries\FWlib\src\stm32f10x_usart.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -506,6 +511,21 @@
               <FileName>mod_irq_ctrl.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\User\mod_irq_ctrl.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_uart.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\bsp_uart.c</FilePath>
+            </File>
+            <File>
+              <FileName>ringbuf.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\ringbuf.c</FilePath>
+            </File>
+            <File>
+              <FileName>mod_echo.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\mod_echo.c</FilePath>
             </File>
           </Files>
         </Group>
