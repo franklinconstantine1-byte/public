@@ -109,4 +109,23 @@
  *   优先级分组由 bsp.c 的 BSP_Init() 统一调用 NVIC_PriorityGroupConfig 设置。
  * ========================================================================= */
 
+/* ---------------- DHT11 温湿度传感器（bsp_dht11 / mod_dht11 模块） ----------------
+ * 野火指南者原理图 U16 专用接口：1 VDD=3V3 / 2 DATA=PE6 / 3 NC / 4 GND。
+ * 单总线开漏式通信，数据线接 PE6；模块板若未集成上拉，需在 DATA 与 VDD
+ * 之间外接 4.7kΩ 上拉电阻。换引脚只改下面三个宏。 */
+#define DHT11_PORT          GPIOE
+#define DHT11_PIN           GPIO_Pin_6            /* PE6 = DHT11 DATA */
+#define DHT11_GPIO_RCC      RCC_APB2Periph_GPIOE  /* GPIOE 挂在 APB2 */
+
+/* 单总线时序（单位 µs，取自 DHT11 说明书表 7 典型值）。
+ * 72MHz 下软件空转延时误差 <1µs，用典型值即可。 */
+#define DHT11_START_LOW_US   20000u   /* 主机起始信号拉低（18~30ms） */
+#define DHT11_HOLD_US        40u      /* 拉低后等待传感器响应 */
+#define DHT11_ACK_WAIT_US    100u     /* 等待响应低电平窗口 */
+#define DHT11_SAMPLE_US      35u      /* 读位采样点：落在"0"的26us与"1"的70us之间，偏前更稳 */
+#define DHT11_BIT_WAIT_US    80u      /* 每位低电平 50~58us 后的等待上限 */
+
+/* 采样周期与输出节奏 */
+#define DHT11_SAMPLE_MS      2000u    /* 两次采样最小间隔 2s（说明书硬性要求） */
+
 #endif /* APP_CONFIG_H */
