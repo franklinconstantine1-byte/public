@@ -53,8 +53,8 @@
 #define KEYIRQ2_LINE        EXTI_Line13
 #define KEYIRQ2_IRQn        EXTI15_10_IRQn
 
-#define KEYIRQ_NVIC_PREEMPTION  1u
-#define KEYIRQ_NVIC_SUB         1u
+#define KEYIRQ_NVIC_PREEMPTION  5u
+#define KEYIRQ_NVIC_SUB         0u
 
 /* ---------------- 时基与行为参数 ---------------- */
 
@@ -89,43 +89,32 @@
 #define UART1_RX_PIN        GPIO_Pin_10     /* PA10 = USART1_RX */
 #define UART1_GPIO_RCC      RCC_APB2Periph_GPIOA
 
-/* USART1 中断优先级：与按键中断同抢占、不同子，互不打断、各自排队 */
-#define UART1_NVIC_PREEMPTION  1u
-#define UART1_NVIC_SUB         2u
+/* Group_4 下保留原来写入 NVIC 的优先级值 0x60。 */
+#define UART1_NVIC_PREEMPTION  6u
+#define UART1_NVIC_SUB         0u
 
 /* 每轮主循环最多回显几个字节，避免独占 CPU */
 #define UART1_MAX_PER_TASK  8u
 
-/* =========================================================================
- * 中断优先级总表（NVIC_PriorityGroup_2：抢占 2 位 / 子 2 位，各 0..3）
- *   ---------------------------------------------------------------------
- *   中断              抢占  子   说明
- *   ---------------------------------------------------------------------
- *   EXTI0 / EXTI15_10  1     1   按键（K1 控灯 / K2 控蜂鸣器）
- *   USART1             1     2   串口回显
- *   SysTick            3     3   1ms 时基，最低，不打断任何业务
- *   ---------------------------------------------------------------------
- *   规则：抢占级能打断别人，子级只能排队不能打断；同抢占不同子即"互不干扰"。
- *   优先级分组由 bsp.c 的 BSP_Init() 统一调用 NVIC_PriorityGroupConfig 设置。
- * ========================================================================= */
+/* NVIC_PriorityGroup_4：4 位抢占优先级，子优先级一律为 0。
+ * EXTI6 = 2（只计时，禁止调用 RTOS API），按键 = 5，USART1 = 6，
+ * SysTick / PendSV = 15。FreeRTOS 的 BASEPRI 屏蔽阈值为 5。 */
 
 /* ---------------- DHT11 温湿度传感器（bsp_dht11 / mod_dht11 模块） ----------------
  * 野火指南者原理图 U16 专用接口：1 VDD=3V3 / 2 DATA=PE6 / 3 NC / 4 GND。
  * 单总线开漏式通信，数据线接 PE6；模块板若未集成上拉，需在 DATA 与 VDD
- * 之间外接 4.7kΩ 上拉电阻。换引脚只改下面三个宏。 */
+ * 之间外接 4.7kΩ 上拉电阻。换引脚时需同时调整 EXTI 映射与中断向量。 */
 #define DHT11_PORT          GPIOE
 #define DHT11_PIN           GPIO_Pin_6            /* PE6 = DHT11 DATA */
 #define DHT11_GPIO_RCC      RCC_APB2Periph_GPIOE  /* GPIOE 挂在 APB2 */
 
-/* 单总线时序（单位 µs，取自 DHT11 说明书表 7 典型值）。
- * 72MHz 下软件空转延时误差 <1µs，用典型值即可。 */
-#define DHT11_START_LOW_US   20000u   /* 主机起始信号拉低（18~30ms） */
-#define DHT11_HOLD_US        40u      /* 拉低后等待传感器响应 */
-#define DHT11_ACK_WAIT_US    100u     /* 等待响应低电平窗口 */
-#define DHT11_SAMPLE_US      35u      /* 读位采样点：落在"0"的26us与"1"的70us之间，偏前更稳 */
-#define DHT11_BIT_WAIT_US    80u      /* 每位低电平 50~58us 后的等待上限 */
-
-/* 采样周期与输出节奏 */
-#define DHT11_SAMPLE_MS      2000u    /* 两次采样最小间隔 2s（说明书硬性要求） */
+#define DHT11_EXTI_PORT      GPIO_PortSourceGPIOE
+#define DHT11_EXTI_PIN       GPIO_PinSource6
+#define DHT11_EXTI_LINE      EXTI_Line6
+#define DHT11_EXTI_PRIO      2u
+#define DHT11_FIRST_DELAY_MS 4000u   /* 保持原 FreeRTOS 版首次读取时刻 */
+#define DHT11_START_LOW_MS   20u     /* 主机起始低电平，允许 18~30ms */
+#define DHT11_CAPTURE_MS     8u      /* 含应答、40 位与末尾释放，整帧不超过 6ms */
+#define DHT11_SAMPLE_MS      2000u   /* 上一帧结束至下一次起始之间的最小间隔 */
 
 #endif /* APP_CONFIG_H */

@@ -7,6 +7,8 @@
 #include "stm32f10x_gpio.h"
 #include "stm32f10x_usart.h"
 #include "misc.h"
+#include "FreeRTOS.h"
+#include "task.h"
 
 /* =========================================================================
  * bsp_uart.c  USART1 串口硬件层实现
@@ -82,14 +84,18 @@ unsigned char BSP_Uart1_TryRead(uint8_t *byte)
 
 void BSP_Uart1_Write(uint8_t byte)
 {
+    /* 回显和温湿度任务共用单生产者队列，保护一次入队及 TXE 唤醒。
+     * BASEPRI 不屏蔽优先级 2 的 DHT11 捕获中断。 */
+    taskENTER_CRITICAL();
     if (RingBuf_Push(&s_tx, byte) == 0u)
     {
         s_tx_dropped++;
-        return;                       /* 发送队列满：丢弃并计数，不等待 */
     }
-    /* 队空时 TXE 中断会把自己关掉；有新数据入队必须再打开，
-     * 否则字节会一直卡在发送队列里。 */
-    USART_ITConfig(USART1, USART_IT_TXE, ENABLE);
+    else
+    {
+        USART_ITConfig(USART1, USART_IT_TXE, ENABLE);
+    }
+    taskEXIT_CRITICAL();
 }
 
 /* 只供 USART1_IRQHandler 调用的接收投递，收为文件内 static，不进公共头 */

@@ -4,34 +4,33 @@
 #include "stm32f10x_exti.h"
 #include "misc.h"
 
+#include "FreeRTOS.h"
+#include "task.h"
+
 /* =========================================================================
  * bsp.c  硬件抽象层实现（唯一直接使用标准库函数的地方）
  *
- * 注意：SysTick_Handler / EXTI0_IRQHandler / EXTI15_10_IRQHandler 都定义在本文件。
+ * 注意：EXTI0_IRQHandler / EXTI15_10_IRQHandler 定义在本文件。
+ * SysTick_Handler 已由 FreeRTOS 接管（见 FreeRTOSConfig.h 里把
+ * xPortSysTickHandler 映射到 SysTick_Handler），本文件不再定义。
  * 若 Keil 工程的 USER 组里还加入了 stm32f10x_it.c，请把该文件中的同名空
  * 函数删掉或把该文件移出工程，否则会重复定义。
  * ========================================================================= */
-
-static volatile uint32_t g_ms = 0u;
 
 /* 外部中断投递的事件位：只在中断里置位，主循环里原子取走。
  * volatile 保证编译器不把主循环的读优化成寄存器缓存。 */
 static volatile unsigned char g_keyirq_evt = 0u;
 
-/* SysTick 1ms 中断：启动时基，所有模块共用这一个时间源 */
-void SysTick_Handler(void)
-{
-    g_ms++;
-}
-
+/* 时基由 FreeRTOS 提供：1ms 心跳（configTICK_RATE_HZ=1000）。
+ * BSP_GetTick 直接返回内核 tick 计数，与原 SysTick 1ms 时基语义一致。 */
 uint32_t BSP_GetTick(void)
 {
-    return g_ms;
+    return (uint32_t)xTaskGetTickCount();
 }
 
 unsigned char BSP_TimeReached(uint32_t t)
 {
-    return ((uint32_t)(g_ms - t) < 0x80000000u) ? 1u : 0u;
+    return ((uint32_t)(xTaskGetTickCount() - t) < 0x80000000u) ? 1u : 0u;
 }
 
 void BSP_LED_SetColor(uint16_t onMask)
@@ -84,10 +83,8 @@ void BSP_Init(void)
 {
     GPIO_InitTypeDef gpio;
 
-    /* 0. 先设定中断优先级分组：抢占 2 位 / 子 2 位。
-     *    必须在任何 NVIC_Init() 之前调用，否则后面各模块设置的
-     *    抢占 / 子优先级会被按默认分组错误解释。优先级总表见 app_config.h。 */
-    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);
+    /* FreeRTOS Cortex-M3：全部 4 位用于抢占，必须先于各外设的 NVIC_Init。 */
+    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_4);
 
     /* 1. 开 GPIOA / GPIOB / GPIOC 时钟 */
     RCC_APB2PeriphClockCmd(APP_GPIO_RCC, ENABLE);
@@ -116,8 +113,7 @@ void BSP_Init(void)
     BSP_LED_AllOff();
     BSP_BeepOff();
 
-    /* 6. SysTick 1ms 中断：72000000 / 1000 = 72000 个 HCLK 周期 */
-    SysTick_Config(SystemCoreClock / TICK_HZ);
+    /* SysTick 在 vTaskStartScheduler() 中配置。 */
 }
 
 /* =========================================================================
