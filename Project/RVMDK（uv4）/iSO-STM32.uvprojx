@@ -47,7 +47,7 @@
             <InvalidFlash>1</InvalidFlash>
           </TargetStatus>
           <OutputDirectory>..\..\Output\</OutputDirectory>
-          <OutputName>Hex_Engineered</OutputName>
+          <OutputName>Hex_Engineered_FreeRTOS_LCD_MQTT_Touch</OutputName>
           <CreateExecutable>1</CreateExecutable>
           <CreateLib>0</CreateLib>
           <CreateHexFile>1</CreateHexFile>
@@ -287,7 +287,7 @@
               <IROM>
                 <Type>1</Type>
                 <StartAddress>0x8000000</StartAddress>
-                <Size>0x80000</Size>
+                <Size>0x7F800</Size>
               </IROM>
               <XRAM>
                 <Type>0</Type>
@@ -312,7 +312,7 @@
               <OCR_RVCT4>
                 <Type>1</Type>
                 <StartAddress>0x8000000</StartAddress>
-                <Size>0x80000</Size>
+                <Size>0x7F800</Size>
               </OCR_RVCT4>
               <OCR_RVCT5>
                 <Type>1</Type>
@@ -367,7 +367,7 @@
             <v6LangP>0</v6LangP>
             <VariousControls>
               <MiscControls></MiscControls>
-              <Define>STM32F10X_HD, USE_STDPERIPH_DRIVER</Define>
+              <Define>STM32F10X_HD, USE_STDPERIPH_DRIVER, APP_MQTT=1</Define>
               <Undefine></Undefine>
               <IncludePath>..\..\Libraries\CMSIS;..\..\User;..\..\Libraries\FWlib\inc;..\..\Libraries\FreeRTOS\include;..\..\Libraries\FreeRTOS;..\..\User\Led;..\..\User\SysTick;..\..\User\usart;..\..\User\ds18b20;..\..\User\Key;..\..\User\beep;..\..\User\lcd</IncludePath>
             </VariousControls>
@@ -477,6 +477,11 @@
               <FileType>1</FileType>
               <FilePath>..\..\Libraries\FWlib\src\stm32f10x_usart.c</FilePath>
             </File>
+            <File>
+              <FileName>stm32f10x_fsmc.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Libraries\FWlib\src\stm32f10x_fsmc.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -536,6 +541,56 @@
               <FileName>mod_dht11.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\User\mod_dht11.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_lcd.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\bsp_lcd.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_touch.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\bsp_touch.c</FilePath>
+            </File>
+            <File>
+              <FileName>mod_clock.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\mod_clock.c</FilePath>
+            </File>
+            <File>
+              <FileName>mod_display.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\mod_display.c</FilePath>
+            </File>
+            <File>
+              <FileName>lcd_ui.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\lcd_ui.c</FilePath>
+            </File>
+            <File>
+              <FileName>mqtt_link.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\mqtt_link.c</FilePath>
+            </File>
+            <File>
+              <FileName>mod_mqtt.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\mod_mqtt.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_esp8266.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\bsp_esp8266.c</FilePath>
+            </File>
+            <File>
+              <FileName>mqtt_setup.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\mqtt_setup.c</FilePath>
+            </File>
+            <File>
+              <FileName>stm32f10x_flash.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Libraries\FWlib\src\stm32f10x_flash.c</FilePath>
             </File>
           </Files>
         </Group>

@@ -15,7 +15,11 @@
 #include <stdint.h>
 
 /* 每个队列实例的容量（字节），满时实际可存 RINGBUF_CAPACITY - 1 */
+#if APP_MQTT
+#define RINGBUF_CAPACITY  512u  /* complete provisioning frame plus input margin */
+#else
 #define RINGBUF_CAPACITY  64u
+#endif
 
 typedef struct
 {

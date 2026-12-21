@@ -1,11 +1,15 @@
 #include "mod_echo.h"
 #include "bsp_uart.h"
 #include "app_config.h"
+#include "mod_clock.h"
+#if APP_MQTT
+#include "mqtt_setup.h"
+#endif
 
 /* =========================================================================
  * mod_echo.c  串口回显业务层
  *
- * 只做一件事：从接收队列取字节，原样放回发送队列。
+ * 常规字节原样回显并识别校时。MQTT 版单独处理 STX 开始的配网帧，不回显密码。
  * 硬件的初始化、中断、收发缓冲都在 bsp_uart.c，本模块不碰寄存器。
  *
  * 非阻塞约定（与其它 Task 一致）：
@@ -26,7 +30,11 @@ void MOD_Echo_Task(void)
     while (n < (uint16_t)UART1_MAX_PER_TASK &&
            BSP_Uart1_TryRead(&byte) != 0u)
     {
+#if APP_MQTT
+        if(Setup_Byte(byte)) { ++n; continue; }
+#endif
         BSP_Uart1_Write(byte);      /* 原样放回发送队列 */
+        MOD_Clock_Rx(byte);        /* 保留回显，旁路识别 @HH:MM:SS */
         n++;
     }
 }

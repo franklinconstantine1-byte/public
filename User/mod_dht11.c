@@ -2,6 +2,7 @@
 #include "bsp_dht11.h"
 #include "bsp_uart.h"
 #include "app_config.h"
+#include "mod_display.h"
 
 /* 通信节奏由 vTaskDHT11 负责。首帧触发采集，此后每个有效帧均上报。 */
 /* 上报文本缓冲区：固定长度。温度 -20~60℃，湿度 5~95%RH，整数 2 位 +
@@ -132,6 +133,8 @@ void MOD_DHT11_Task(void)
     DHT11_Raw_t raw;
     DHT11_Result_t rc = BSP_DHT11_Read(&raw);
 
+    /* 屏幕仅消费已校验的快照，绝不发起第二次读总线。 */
+    MOD_Display_Sample(rc, rc == DHT11_OK ? &raw : 0, s_primed);
     switch (rc)
     {
     case DHT11_OK:

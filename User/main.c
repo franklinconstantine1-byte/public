@@ -16,6 +16,7 @@
  *   mod_echo.c / .h     串口回显业务（功能文件 5）
  *   bsp_dht11.c / .h    DHT11 单总线硬件层（PE6，含微秒时序）
  *   mod_dht11.c / .h    DHT11 温湿度采集 + 串口上行业务（功能文件 6）
+ *   mod_display.c       LCD 单一写入任务，读取温湿度快照与时钟，按需刷新
  *   main.c              创建各模块任务 + 启动 FreeRTOS 调度器
  *
  * 【任务划分】每个功能模块 = 一个 FreeRTOS 任务，优先级数值越大越优先：
@@ -23,6 +24,7 @@
  *   taskLed    优先级 2   RGB 七色闪烁
  *   taskSos    优先级 2   蜂鸣器 SOS
  *   taskDHT11  优先级 2   PE6 下降沿计时、温湿度解码与上报
+ *   taskLCD    优先级 1   JP8 横屏，点翻页按钮或长按 K1 翻页
  *   taskEcho   优先级 1   串口回显（最低，靠中断队列驱动）
  *
  * DHT11 任务按采样间隔唤醒，采集时由 EXTI6 中断记录时间戳。
@@ -56,24 +58,33 @@
 #include "mod_irq_ctrl.h"
 #include "mod_echo.h"
 #include "mod_dht11.h"
+#include "mod_display.h"
+#if APP_MQTT
+#include "mod_mqtt.h"
+#if (APP_KEY_DRIVER != 1u)
+#error MQTT requires the EXTI key driver
+#endif
+#endif
 
 #include "FreeRTOS.h"
 #include "task.h"
 
 /* ---------------- 任务参数 ----------------
  * 栈深单位是"字"(4字节)，DHT11 任务有 char line[48] 局部缓冲，
- * 给足 256 字 = 1KB。其余任务 128 字 = 512B 足够。 */
+ * 给足 256 字 = 1KB。LCD 任务 384 字，分块像素缓冲在静态区。 */
 #define TASK_KEY_STACK      128u
 #define TASK_LED_STACK      128u
 #define TASK_SOS_STACK      128u
 #define TASK_DHT11_STACK    256u
 #define TASK_ECHO_STACK     128u
+#define TASK_LCD_STACK      384u
 
 #define TASK_KEY_PRIO       3u
 #define TASK_LED_PRIO       2u
 #define TASK_SOS_PRIO       2u
 #define TASK_DHT11_PRIO     2u
 #define TASK_ECHO_PRIO      1u
+#define TASK_LCD_PRIO       1u
 
 /* 任务体每轮调完 Task() 后让出的时间（ms），保证 CPU 不被独占 */
 #define TASK_YIELD_MS       10u
@@ -93,7 +104,13 @@ static void vTaskSos(void *pv)
     (void)pv;
     for (;;)
     {
+#if APP_MQTT
+        taskENTER_CRITICAL();
+#endif
         MOD_SOS_Task();
+#if APP_MQTT
+        taskEXIT_CRITICAL();
+#endif
         vTaskDelay(pdMS_TO_TICKS(TASK_YIELD_MS));
     }
 }
@@ -174,13 +191,19 @@ int main(void)
 #endif
 
     /* 创建各模块任务（优先级数值越大越优先） */
-    xTaskCreate(vTaskKey,   "key",   TASK_KEY_STACK,   NULL, TASK_KEY_PRIO,   NULL);
-    xTaskCreate(vTaskLed,   "led",   TASK_LED_STACK,   NULL, TASK_LED_PRIO,   NULL);
-    xTaskCreate(vTaskSos,   "sos",   TASK_SOS_STACK,   NULL, TASK_SOS_PRIO,   NULL);
-    xTaskCreate(vTaskDHT11, "dht11", TASK_DHT11_STACK, NULL, TASK_DHT11_PRIO, NULL);
-    xTaskCreate(vTaskEcho,  "echo",  TASK_ECHO_STACK,  NULL, TASK_ECHO_PRIO,  NULL);
+    if (xTaskCreate(vTaskKey,   "key",   TASK_KEY_STACK,   NULL, TASK_KEY_PRIO,   NULL) != pdPASS) { for (;;) {} }
+    if (xTaskCreate(vTaskLed,   "led",   TASK_LED_STACK,   NULL, TASK_LED_PRIO,   NULL) != pdPASS) { for (;;) {} }
+    if (xTaskCreate(vTaskSos,   "sos",   TASK_SOS_STACK,   NULL, TASK_SOS_PRIO,   NULL) != pdPASS) { for (;;) {} }
+    if (xTaskCreate(vTaskDHT11, "dht11", TASK_DHT11_STACK, NULL, TASK_DHT11_PRIO, NULL) != pdPASS) { for (;;) {} }
+    if (xTaskCreate(vTaskEcho,  "echo",  TASK_ECHO_STACK,  NULL, TASK_ECHO_PRIO,  NULL) != pdPASS) { for (;;) {} }
+
+    if (xTaskCreate(MOD_Display_Task, "lcd", TASK_LCD_STACK, NULL, TASK_LCD_PRIO, NULL) != pdPASS) { for (;;) {} }
 
     /* 启动调度器：从此进入 FreeRTOS 管理，永不返回 */
+#if APP_MQTT
+    /* 512 words for ESP-AT and packet handling, independent of LCD and DHT11. */
+    if (xTaskCreate(MOD_Mqtt_Task, "mqtt", 512u, NULL, 1u, NULL) != pdPASS) { for (;;) {} }
+#endif
     vTaskStartScheduler();
 
     /* 调度器启动失败才会走到这里（通常是堆内存不足） */
