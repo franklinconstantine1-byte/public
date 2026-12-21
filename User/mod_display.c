@@ -25,7 +25,7 @@ void MOD_Display_Snapshot(LCD_View *v)
 void MOD_Display_SetPage(uint8_t n)
 {
     taskENTER_CRITICAL();
-    s_view.page=(uint8_t)(n&1u);
+    if (n < PAGE_COUNT) { s_view.page = n; }
     taskEXIT_CRITICAL();
 }
 #endif
@@ -33,7 +33,16 @@ void MOD_Display_SetPage(uint8_t n)
 void MOD_Display_Toggle(void)
 {
     taskENTER_CRITICAL();
-    s_view.page ^= 1u;
+    s_view.page = (uint8_t)((s_view.page + 1u) % PAGE_COUNT);
+    taskEXIT_CRITICAL();
+}
+
+void MOD_Display_Steps(uint32_t count, uint16_t cadence, uint8_t online)
+{
+    taskENTER_CRITICAL();
+    s_view.steps = count;
+    s_view.cadence = cadence;
+    s_view.stepStatus = online ? LCD_OK : LCD_ERROR;
     taskEXIT_CRITICAL();
 }
 

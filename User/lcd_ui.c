@@ -11,6 +11,7 @@ typedef struct
 } Glyph;
 #include "lcd_art.h"
 #include "lcd_button.h"
+#include "lcd_steps_art.h"
 
 #define WIDTH       BSP_LCD_WIDTH
 #define ROWS        8u
@@ -48,7 +49,7 @@ static uint16_t mix(uint16_t src, uint16_t dst, unsigned a)
     return (uint16_t)((r << 11) | (g << 5) | b);
 }
 
-/* 两页共用同一按钮，触摸边界与每行可见的圆角轮廓一致。 */
+/* 三页共用同一按钮，触摸边界与每行可见的圆角轮廓一致。 */
 #define BUTTON_X  152u
 #define BUTTON_Y  201u
 #define BUTTON_W   98u
@@ -154,6 +155,81 @@ static void measurement(unsigned x, int base, int v, uint8_t valid, uint8_t temp
     else { (void)glyph(PERCENT, x, base - 13, (uint16_t)color); }
 }
 
+/* 原两页背景内含双页指示器，按当前页重新画三个标记。 */
+static void footer(uint16_t *dst, unsigned y, uint8_t page)
+{
+    unsigned i, j, w, edge;
+    uint16_t bg;
+    if (page == PAGE_QUOTE && y >= 208u && y < 230u)
+    { row(dst + 8, quoteHint, quoteHintStart, y - 208u); }
+    page_button(dst, y);
+    if (y < 216u || y >= 222u) { return; }
+    bg = dst[310];
+    for (i = 260u; i < 306u; ++i) { dst[i] = bg; }
+    edge = (y == 216u || y == 221u) ? 1u : 0u;
+    dst += 260;
+    for (j = 0u; j < PAGE_COUNT; ++j)
+    {
+        w = (page == j) ? 18u : 6u;
+        for (i = edge; i < w - edge; ++i)
+        { dst[i] = (page == j) ? AQUA : 0x42EBu; }
+        dst += w + 6u;
+    }
+}
+
+static void steps_row(uint16_t *dst, unsigned y, const LCD_View *v)
+{
+    if (y >= 200u) { row(dst, home, homeStart, y); return; }
+    row(dst, stepsBase, stepsBaseStart, y);
+    /* 七位及以上给数字让出右上角，最多支持十位 uint32_t。 */
+    if (v->steps < 1000000u && y >= 4u && y < 96u)
+    { row(dst + 198, stepsTrail, stepsTrailStart, y - 4u); }
+    if (y >= 144u && y < 184u)
+    {
+        if (v->stepStatus == LCD_OK) { row(dst + 178, stepsOn, stepsOnStart, y - 144u); }
+        else if (v->stepStatus == LCD_ERROR) { row(dst + 178, stepsOff, stepsOffStart, y - 144u); }
+        else { row(dst + 178, stepsInit, stepsInitStart, y - 144u); }
+    }
+}
+
+static unsigned decimal(uint32_t value, int base, unsigned zero)
+{
+    uint32_t div = 1u;
+    unsigned x = 17u;
+    while (value / div >= 10u) { div *= 10u; }
+    do
+    {
+        x = glyph(zero + value / div, x, base, WHITE);
+        value %= div;
+        div /= 10u;
+    } while (div);
+    return x;
+}
+
+static void steps_numbers(const LCD_View *v, unsigned y)
+{
+    unsigned x, i;
+    if (y >= 48u && y < 88u)
+    {
+        x = decimal(v->steps, 82 - (int)y, CLOCK_ZERO);
+        for (i = 0u; i < ROWS; ++i)
+        {
+            if (y + i >= 61u && y + i < 85u)
+            { row(tile + i * WIDTH + x + 4u, stepsUnit, stepsUnitStart, y + i - 61u); }
+        }
+    }
+    if (y >= 144u && y < 184u)
+    {
+        if (v->stepStatus == LCD_OK)
+        { (void)decimal(v->cadence, 176 - (int)y, VALUE_ZERO); }
+        else
+        {
+            x = glyph(MINUS, 17u, 176 - (int)y, DIM);
+            (void)glyph(MINUS, x, 176 - (int)y, DIM);
+        }
+    }
+}
+
 void LCD_UI_Render(const LCD_View *view)
 {
     static LCD_View prev;
@@ -164,27 +240,40 @@ void LCD_UI_Render(const LCD_View *view)
     uint8_t status = (uint8_t)(view->status != prev.status);
     uint8_t numbers = (uint8_t)(status || view->temp10 != prev.temp10 || view->rh10 != prev.rh10);
     uint8_t timeChanged = (uint8_t)(view->seconds != prev.seconds);
-    if (!full && (view->page || (!numbers && !timeChanged))) { return; }
+    uint8_t countChanged = (uint8_t)(view->steps != prev.steps);
+    uint8_t trailChanged = (uint8_t)((view->steps < 1000000u) != (prev.steps < 1000000u));
+    uint8_t rateChanged = (uint8_t)(view->cadence != prev.cadence || view->stepStatus != prev.stepStatus);
+    if (!full && (view->page == PAGE_QUOTE ||
+        (view->page == PAGE_HOME && !numbers && !timeChanged) ||
+        (view->page == PAGE_STEPS && !countChanged && !rateChanged))) { return; }
     for (y = 0u; y < BSP_LCD_HEIGHT; y += ROWS)
     {
-        if (!full && !(status && y < 40u && y >= 8u)
+        if (!full && view->page == PAGE_STEPS)
+        {
+            if (!(trailChanged && y < 96u) &&
+                !(countChanged && y >= 48u && y < 88u) &&
+                !(rateChanged && y >= 144u && y < 184u)) { continue; }
+        }
+        else if (!full && !(status && y < 40u && y >= 8u)
             && !(timeChanged && y >= 40u && y < 88u)
             && !(numbers && y >= 136u && y < 184u)) { continue; }
         for (i = 0u; i < ROWS; ++i)
         {
             dst = tile + i * WIDTH;
             j = y + i;
-            if (view->page) { row(dst, quote, quoteStart, j); }
+            if (view->page == PAGE_STEPS) { steps_row(dst, j, view); }
+            else if (view->page == PAGE_QUOTE) { row(dst, quote, quoteStart, j); }
             else { row(dst, home, homeStart, j); }
-            if (full) { page_button(dst, j); }
-            if (!view->page && j >= 12u && j < 36u)
+            if (full && j >= 200u) { footer(dst, j, view->page); }
+            if (view->page == PAGE_HOME && j >= 12u && j < 36u)
             {
                 if (view->status == LCD_OK) { row(dst + 16, live, liveStart, j - 12u); }
                 else if (view->status == LCD_ERROR) { row(dst + 16, fault, faultStart, j - 12u); }
                 else { row(dst + 16, waiting, waitingStart, j - 12u); }
             }
         }
-        if (!view->page)
+        if (view->page == PAGE_STEPS) { steps_numbers(view, y); }
+        else if (view->page == PAGE_HOME)
         {
             if (y >= 40u && y < 88u) { clock_line(view->seconds % 86400u, 78 - (int)y); }
             if (y >= 136u && y < 184u)

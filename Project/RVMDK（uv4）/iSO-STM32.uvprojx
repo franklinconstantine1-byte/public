@@ -47,7 +47,7 @@
             <InvalidFlash>1</InvalidFlash>
           </TargetStatus>
           <OutputDirectory>..\..\Output\</OutputDirectory>
-          <OutputName>Hex_Engineered_FreeRTOS_LCD_MQTT_Touch</OutputName>
+          <OutputName>Hex_Engineered_FreeRTOS_LCD_MQTT_Touch_Steps</OutputName>
           <CreateExecutable>1</CreateExecutable>
           <CreateLib>0</CreateLib>
           <CreateHexFile>1</CreateHexFile>
@@ -551,6 +551,21 @@
               <FileName>bsp_touch.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\User\bsp_touch.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_mpu6050.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\bsp_mpu6050.c</FilePath>
+            </File>
+            <File>
+              <FileName>step_counter.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\step_counter.c</FilePath>
+            </File>
+            <File>
+              <FileName>mod_steps.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\mod_steps.c</FilePath>
             </File>
             <File>
               <FileName>mod_clock.c</FileName>

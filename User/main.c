@@ -16,7 +16,8 @@
  *   mod_echo.c / .h     串口回显业务（功能文件 5）
  *   bsp_dht11.c / .h    DHT11 单总线硬件层（PE6，含微秒时序）
  *   mod_dht11.c / .h    DHT11 温湿度采集 + 串口上行业务（功能文件 6）
- *   mod_display.c       LCD 单一写入任务，读取温湿度快照与时钟，按需刷新
+ *   mod_steps.c         MPU-6050 采样与计步，独立于当前页面
+ *   mod_display.c       LCD 单一写入任务，按需刷新三页
  *   main.c              创建各模块任务 + 启动 FreeRTOS 调度器
  *
  * 【任务划分】每个功能模块 = 一个 FreeRTOS 任务，优先级数值越大越优先：
@@ -24,11 +25,12 @@
  *   taskLed    优先级 2   RGB 七色闪烁
  *   taskSos    优先级 2   蜂鸣器 SOS
  *   taskDHT11  优先级 2   PE6 下降沿计时、温湿度解码与上报
+ *   taskSteps  优先级 2   JP5 软件 I2C，每 20ms 采集三轴加速度
  *   taskLCD    优先级 1   JP8 横屏，点翻页按钮或长按 K1 翻页
  *   taskEcho   优先级 1   串口回显（最低，靠中断队列驱动）
  *
  * DHT11 任务按采样间隔唤醒，采集时由 EXTI6 中断记录时间戳。
- * 其余任务每 10ms 执行一轮原有状态机。
+ * 按键、灯、蜂鸣器、回显任务每 10ms 执行一轮状态机。
  *
  * 【中断与 RTOS】EXTI 按键中断、USART1 收发中断都只做"置事件位 / 读写
  *   ringbuf"这类裸机操作，不调用任何 RTOS API，因此无需 FromISR 封装。
@@ -39,6 +41,7 @@
  *   RGB 共阳极：PB5 红 / PB0 绿 / PB1 蓝（低电平点亮）
  *   有源蜂鸣器：PA8（高电平响）
  *   DHT11 -> PE6（单总线，数据线）
+ *   MPU-6050 -> PB6/SCL、PB7/SDA，3V3 供电，共地，INT 不接
  *
  * 【Keil 工程】USER 组：bsp.c、mod_key.c、mod_led.c、mod_sos.c、
  *   mod_irq_ctrl.c、bsp_uart.c、ringbuf.c、mod_echo.c、bsp_dht11.c、
@@ -59,6 +62,7 @@
 #include "mod_echo.h"
 #include "mod_dht11.h"
 #include "mod_display.h"
+#include "mod_steps.h"
 #if APP_MQTT
 #include "mod_mqtt.h"
 #if (APP_KEY_DRIVER != 1u)
@@ -78,6 +82,7 @@
 #define TASK_DHT11_STACK    256u
 #define TASK_ECHO_STACK     128u
 #define TASK_LCD_STACK      384u
+#define TASK_STEPS_STACK    192u
 
 #define TASK_KEY_PRIO       3u
 #define TASK_LED_PRIO       2u
@@ -85,6 +90,7 @@
 #define TASK_DHT11_PRIO     2u
 #define TASK_ECHO_PRIO      1u
 #define TASK_LCD_PRIO       1u
+#define TASK_STEPS_PRIO     2u
 
 /* 任务体每轮调完 Task() 后让出的时间（ms），保证 CPU 不被独占 */
 #define TASK_YIELD_MS       10u
@@ -197,6 +203,7 @@ int main(void)
     if (xTaskCreate(vTaskDHT11, "dht11", TASK_DHT11_STACK, NULL, TASK_DHT11_PRIO, NULL) != pdPASS) { for (;;) {} }
     if (xTaskCreate(vTaskEcho,  "echo",  TASK_ECHO_STACK,  NULL, TASK_ECHO_PRIO,  NULL) != pdPASS) { for (;;) {} }
 
+    if (xTaskCreate(MOD_Steps_Task, "steps", TASK_STEPS_STACK, NULL, TASK_STEPS_PRIO, NULL) != pdPASS) { for (;;) {} }
     if (xTaskCreate(MOD_Display_Task, "lcd", TASK_LCD_STACK, NULL, TASK_LCD_PRIO, NULL) != pdPASS) { for (;;) {} }
 
     /* 启动调度器：从此进入 FreeRTOS 管理，永不返回 */

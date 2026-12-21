@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 enum { LCD_WAIT, LCD_OK, LCD_ERROR };
+enum { PAGE_HOME, PAGE_QUOTE, PAGE_STEPS, PAGE_COUNT };
 typedef struct
 {
     uint32_t seconds;
@@ -10,6 +11,9 @@ typedef struct
     uint16_t rh10;
     uint8_t status;
     uint8_t page;
+    uint32_t steps;
+    uint16_t cadence;     /* steps/min */
+    uint8_t stepStatus;   /* LCD_WAIT / LCD_OK / LCD_ERROR */
 } LCD_View;
 
 void LCD_UI_Render(const LCD_View *view);

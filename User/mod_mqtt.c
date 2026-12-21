@@ -29,7 +29,7 @@ int MQTT_Command(const char *name,const char *v)
         if(v[1]=='N') MOD_SOS_Start(); else MOD_SOS_Stop();
         taskEXIT_CRITICAL();
     }
-    else if(!strcmp(name,"page") && (!strcmp(v,"1") || !strcmp(v,"2")))
+    else if(!strcmp(name,"page") && strlen(v)==1 && *v>='1' && *v<'1'+PAGE_COUNT)
         MOD_Display_SetPage((uint8_t)(*v-'1'));
     else if(!strcmp(name,"clock") && strlen(v)==8)
     {
@@ -52,9 +52,11 @@ static int state_packet(void)
     MOD_Display_Snapshot(&v);
     /* Bounded integer fields, no floating-point printf. */
     sprintf(text,"{\"status\":%u,\"temp10\":%d,\"rh10\":%u,\"seconds\":%lu,"
-            "\"led\":%u,\"buzzer\":%u,\"page\":%u}",
+            "\"led\":%u,\"buzzer\":%u,\"page\":%u,"
+            "\"steps\":%lu,\"cadence\":%u,\"stepStatus\":%u}",
             (unsigned)v.status,(int)v.temp10,(unsigned)v.rh10,(unsigned long)v.seconds,
-            (unsigned)MOD_IrqCtrl_LED(),(unsigned)MOD_SOS_IsRunning(),v.page+1u);
+            (unsigned)MOD_IrqCtrl_LED(),(unsigned)MOD_SOS_IsRunning(),v.page+1u,
+            (unsigned long)v.steps,(unsigned)v.cadence,(unsigned)v.stepStatus);
     return Link_State(tx,text);
 }
 
