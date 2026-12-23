@@ -2,6 +2,9 @@
 /* Dedicated priority-1 network task. ESP8266 normal single-link mode.
  * Byte counts delimit MQTT even if the binary stream contains CR, ':' or "OK". */
 #include "mod_mqtt.h"
+#if GUIDE_BOARD_TLS
+#include "guide_tls.h"
+#endif
 #include "mqtt_link.h"
 #include "bsp_esp8266.h"
 #include "mod_sos.h"
@@ -17,6 +20,48 @@ static char text[240], line[128];
 static unsigned used, remaining, changed, s_joining;
 static uint32_t lastData;
 enum { NONE, OK, PROMPT, SENT, REJECT, LOST };
+
+/* ESP-AT preflight. Never relay raw AT lines, SSIDs, certificate
+ * contents or credentials to USB. Only the network task owns USART3. */
+enum { DIAG_NONE, DIAG_VER, DIAG_CONF, DIAG_CN, DIAG_PART };
+static unsigned diagKind, diagFound, diagDone;
+static char atVersion[20], sdkVersion[20];
+
+static void version_number(char *dst, const char *src)
+{
+    unsigned i=0;
+    while (*src==' ') ++src;
+    if (*src=='v' || *src=='V') ++src;
+    if (*src<'0' || *src>'9') return;
+    while (i<19u && ((src[i]>='0' && src[i]<='9') || src[i]=='.'))
+    {
+        dst[i]=src[i];
+        ++i;
+    }
+    dst[i]=0;
+}
+
+static void diag_line(const char *p)
+{
+    if (diagKind==DIAG_VER)
+    {
+        if (!strncmp(p,"AT version:",11)) version_number(atVersion,p+11);
+        else if (!strncmp(p,"SDK version:",12)) version_number(sdkVersion,p+12);
+    }
+    else if (diagKind==DIAG_CONF && !strncmp(p,"+CIPSSLCCONF:",13))
+        diagFound=1;
+    else if (diagKind==DIAG_CN && !strncmp(p,"+CIPSSLCCN:",11))
+        diagFound=1;
+    else if (diagKind==DIAG_PART && !strncmp(p,"+SYSFLASH:",10))
+    {
+        if (!diagFound) diagFound=1;
+        p+=10;
+        while (*p==' ') ++p;
+        if (!strncmp(p,"\"client_ca\",",12) || !strncmp(p,"client_ca,",10))
+            diagFound=2;
+    }
+}
+
 
 int MQTT_Command(const char *name,const char *v)
 {
@@ -67,6 +112,9 @@ static int parse_esp(uint8_t c)
     {
         --remaining;
         lastData=BSP_GetTick();
+#if GUIDE_BOARD_TLS
+        if(Setup_Cloud())return Guide_Feed(c) ? NONE : LOST;
+#endif
         return Link_Rx(c)<0 ? LOST : NONE;
     }
     if(c=='>' && !used) return PROMPT;
@@ -89,6 +137,7 @@ static int parse_esp(uint8_t c)
         return NONE;
     }
     line[used]=0; used=0;
+    if (diagKind) diag_line(line);
     if(!strcmp(line,"OK") || !strcmp(line,"no change")) return OK;
     if(!strcmp(line,"SEND OK")) return SENT;
     if(!strcmp(line,"ERROR") || !strcmp(line,"FAIL") || !strcmp(line,"SEND FAIL") ||
@@ -108,10 +157,14 @@ static int wait_for(unsigned timeout,int event,unsigned phase)
     int b,ev;
     while(!Setup_Pending() && BSP_GetTick()-begin<timeout)
     {
+#if GUIDE_BOARD_TLS
+        /* Only drain decrypted data outside a nested CIPSEND wait. */
+        if(!event && Setup_Cloud() && !burst && !Guide_Read())return LOST;
+#endif
         if(phase && Link_Phase()>=phase) return OK;
         b=ESP_Receive();
         if(b==-2 || (remaining && BSP_GetTick()-lastData>3000u)) return LOST;
-        if(b<0){vTaskDelay(2u); continue;}
+        if(b<0){burst=0;vTaskDelay(2u); continue;}
         ev=parse_esp((uint8_t)b);
         if(ev==LOST || ev==REJECT || (event && ev==event)) return ev;
         if(++burst==128){burst=0; vTaskDelay(1u);}
@@ -128,13 +181,21 @@ static int at(const char *s,unsigned ms)
     if(!send_text(s) || !send_text("\r\n")) return LOST;
     return wait_for(ms,OK,0);
 }
+int Guide_Raw(const uint8_t *data,unsigned len)
+{
+    if(!len || len>512u)return 0;
+    sprintf(text,"AT+CIPSEND=%u\r\n",len);
+    if(!send_text(text) || wait_for(3000,PROMPT,0)!=PROMPT)return 0;
+    if(!ESP_Transmit(data,len))return 0;
+    return wait_for(5000,SENT,0)==SENT;
+}
 static int send_packet(int len)
 {
-    if(len<=0 || len>(int)sizeof(tx)) return 0;
-    sprintf(text,"AT+CIPSEND=%d\r\n",len);
-    if(!send_text(text) || wait_for(3000,PROMPT,0)!=PROMPT) return 0;
-    if(!ESP_Transmit(tx,(unsigned)len)) return 0;
-    return wait_for(5000,SENT,0)==SENT;
+    if(len<=0 || len>(int)sizeof(tx))return 0;
+#if GUIDE_BOARD_TLS
+    if(Setup_Cloud())return Guide_Write(tx,(unsigned)len);
+#endif
+    return Guide_Raw(tx,(unsigned)len);
 }
 static char *quote_at(char *p,const char *s)
 {
@@ -162,9 +223,8 @@ static int join_ap(const char *prefix)
     return rc;
 }
 
-static int start_link(void)
+static int start_radio(void)
 {
-    int rc,b;
     unsigned i;
     Link_Clear(); used=remaining=0;
     ESP_Reset(1); vTaskDelay(120);
@@ -177,8 +237,87 @@ static int start_link(void)
         used=remaining=0;
         vTaskDelay(250);
     }
-    if(i==3 || Setup_Pending()) {Setup_Log("MQTT: check ESP AT 115200");return 0;}
+    if(Setup_Pending()) return 0;
+    if(i==3) {Setup_Log("MQTT: check ESP AT 115200");return 0;}
     if(at("ATE0",1200)!=OK) return 0;
+    return 1;
+}
+
+/* Only run once per power-up. A supported command is NOT proof of
+ * trusted certificates. No TLS, password or partition settings are changed. */
+static const char *diag_query(unsigned kind, const char *cmd, int *synced)
+{
+    int rc;
+    if (!*synced || Setup_Pending()) return "SKIP";
+    diagKind=kind;
+    diagFound=0;
+    rc=at(cmd,1500u);
+    diagKind=DIAG_NONE;
+    if (rc==REJECT) return "ERROR";
+    if (rc!=OK)
+    {
+        *synced=0;
+        return "NO_REPLY";
+    }
+    if (kind==DIAG_VER) return "OK";
+    if (!diagFound) return "NO_DATA";
+    if (kind==DIAG_PART) return diagFound==2u ? "FOUND" : "NOT_LISTED";
+    return "REPLY";
+}
+
+static int diag_once(void)
+{
+    const char *gmr, *conf, *cn, *part;
+    int synced=1;
+    if (diagDone) return 1;
+    atVersion[0]=sdkVersion[0]=0;
+    gmr=diag_query(DIAG_VER,"AT+GMR",&synced);
+    conf=diag_query(DIAG_CONF,"AT+CIPSSLCCONF?",&synced);
+    cn=diag_query(DIAG_CN,"AT+CIPSSLCCN?",&synced);
+    part=diag_query(DIAG_PART,"AT+SYSFLASH?",&synced);
+    if (Setup_Pending()) return 0;
+    diagDone=1;
+    sprintf(text,"ESP: AT=%s SDK=%s GMR=%s",
+            atVersion[0]?atVersion:"?",sdkVersion[0]?sdkVersion:"?",gmr);
+    Setup_Log(text);
+    sprintf(text,"ESP: SSL_CONF=%s SSL_CN=%s CA_PART=%s",conf,cn,part);
+    Setup_Log(text);
+    return synced;
+}
+
+#if GUIDE_BOARD_TLS
+static int connect_tls(void)
+{
+    uint32_t begin;
+    int rc;
+    if(Guide_Open()!=0)return 0;
+    sprintf(text,"AT+CIPSTART=\"TCP\",\"%s\",%u",GUIDE_HOST_IP,(unsigned)GUIDE_TLS_PORT);
+    if(at(text,14000)!=OK){Setup_Log("TLS: check TCP 8883");return 0;}
+    Setup_Log("TLS: handshake");
+    begin=BSP_GetTick();
+    while(!Setup_Pending() && BSP_GetTick()-begin<35000u){
+        rc=Guide_Handshake();
+        if(rc!=0)return rc>0;
+        if(wait_for(8u,0,0)!=NONE){Setup_Log("TLS: transport lost");return 0;}
+    }
+    Setup_Log("TLS: timeout");
+    return 0;
+}
+#endif
+static int start_link(void)
+{
+    int rc,b;
+#if GUIDE_BOARD_TLS
+    Guide_Close();
+    if(Setup_Cloud()){
+        while(!MOD_Display_FlashWindow() && !Setup_Pending())vTaskDelay(20);
+        if(Setup_Pending())return 0;
+        if(!Setup_ReserveBoot()){Setup_Log("TLS: fresh USB setup required");return 0;}
+    }
+#endif
+    if (!start_radio()) return 0;
+    /* A late probe reply must not count as a successful network command. */
+    if (!diag_once() && (Setup_Pending() || !start_radio())) return 0;
     rc=at("AT+CWMODE_CUR=1",1800);
     if(rc!=OK && at("AT+CWMODE=1",2000)!=OK) return 0;
     if(at("AT+CIPMUX=0",2000)!=OK || at("AT+CIPMODE=0",2000)!=OK) return 0;
@@ -187,12 +326,29 @@ static int start_link(void)
     rc=join_ap("AT+CWJAP_CUR=");
     if(rc==REJECT) rc=join_ap("AT+CWJAP=");
     if(rc!=OK) { Setup_Log("MQTT: WiFi failed"); return 0; }
-    sprintf(text,"AT+CIPSTART=\"TCP\",\"%s\",1883",config.host);
-    if(at(text,12000)!=OK) {Setup_Log("MQTT: check PC and 1883");return 0;}
-    b=send_packet(Link_Connect(tx,config.secret));
+#if GUIDE_BOARD_TLS
+    if(Setup_Cloud()){
+        if(!connect_tls())return 0;
+        b=send_packet(Link_Connect(tx,Setup_Secret()));
+    }else
+#endif
+    {
+        sprintf(text,"AT+CIPSTART=\"TCP\",\"%s\",1883",config.host);
+        if(at(text,12000)!=OK) {Setup_Log("MQTT: check PC and 1883");return 0;}
+        b=send_packet(Link_Connect(tx,config.secret));
+    }
     memset(tx,0,sizeof(tx));
     if(!b || wait_for(5000,0,1)!=OK) {Setup_Log("MQTT: CONNECT failed");return 0;}
     if(!send_packet(Link_Subscribe(tx)) || wait_for(5000,0,2)!=OK) return 0;
+#if GUIDE_BOARD_TLS
+    if(Setup_Cloud()){
+        Setup_Log("MQTT: cloud online");
+#ifndef GUIDE_HOST
+        sprintf(text,"TLS: stack free %lu bytes",(unsigned long)uxTaskGetStackHighWaterMark(NULL)*4ul);
+        Setup_Log(text);
+#endif
+    }else
+#endif
     Setup_Log("MQTT: online");
     return 1;
 }
@@ -229,7 +385,13 @@ void MOD_Mqtt_Task(void *pv)
     (void)pv;
     ESP_Init();
     ready=Setup_Load(&config);
-    if(!ready) Setup_Log("MQTT: USB setup required");
+    if(!ready)
+    {
+        Setup_Log("MQTT: USB setup required");
+        /* Also report on a blank board, before enrollment. */
+        if(!Setup_Pending() && start_radio()) (void)diag_once();
+        ESP_Reset(1);
+    }
     for(;;)
     {
         if(Setup_Pending())
@@ -241,6 +403,9 @@ void MOD_Mqtt_Task(void *pv)
         }
         if(!ready) { vTaskDelay(50); continue; }
         if(start_link()) { backoff=2; online(); }
+#if GUIDE_BOARD_TLS
+        Guide_Close();
+#endif
         ESP_Reset(1);
         if(!Setup_Pending()) Setup_Log("MQTT: retry");
         for(wait=0;wait<backoff*10u && !Setup_Pending();wait++) vTaskDelay(100);

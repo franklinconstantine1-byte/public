@@ -209,7 +209,7 @@ int main(void)
     /* 启动调度器：从此进入 FreeRTOS 管理，永不返回 */
 #if APP_MQTT
     /* 512 words for ESP-AT and packet handling, independent of LCD and DHT11. */
-    if (xTaskCreate(MOD_Mqtt_Task, "mqtt", 512u, NULL, 1u, NULL) != pdPASS) { for (;;) {} }
+    if (xTaskCreate(MOD_Mqtt_Task, "mqtt", 2304u, NULL, 1u, NULL) != pdPASS) { for (;;) {} }
 #endif
     vTaskStartScheduler();
 

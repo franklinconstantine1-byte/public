@@ -33,7 +33,7 @@ int Link_Connect(uint8_t *out,const char *secret)
 {
     uint8_t *p=out+3;
     unsigned n;
-    if(strlen(secret)!=32u) return 0;
+    if(strlen(secret)<16u || strlen(secret)>96u) return 0;
     n=field(p,"MQTT");
     p[n++]=4; p[n++]=0xc2; p[n++]=0; p[n++]=30;
     n+=field(p+n,"guide-f103");

@@ -9,7 +9,7 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
-#define RX_MASK 1023u
+#define RX_MASK 4095u
 static volatile uint8_t rx[RX_MASK+1u];
 static volatile unsigned rd, wr, damaged;
 

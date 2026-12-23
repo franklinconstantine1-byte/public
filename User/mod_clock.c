@@ -26,6 +26,70 @@ void MOD_Clock_SetSeconds(uint32_t seconds)
 }
 #endif
 
+#if GUIDE_BOARD_TLS
+#include "guide_tls.h"
+/* UTC is an offset from the free-running 32-bit backup counter. The
+ * display uses time-of-day only. Never derive certificate time from a
+ * remotely set HH:MM:SS or from the compile date. The LCD task owns BKP. */
+static volatile uint32_t usbUtc;
+static volatile uint32_t utcBase, utcTick;
+static uint32_t deltaUtc;
+static uint8_t haveDelta;
+static uint32_t rtc_count(void)
+{
+    uint32_t hi=RTC->CNTH;
+    uint16_t lo=RTC->CNTL;
+    if(hi!=RTC->CNTH){hi=RTC->CNTH;lo=RTC->CNTL;}
+    return (hi<<16)|lo;
+}
+static void bind_utc(uint32_t utc)
+{
+    uint32_t count;
+    PWR->CR|=PWR_CR_DBP;
+    BKP->DR2=0;
+    count=rtc_count();
+    deltaUtc=utc-count;
+    BKP->DR3=(uint16_t)deltaUtc;
+    BKP->DR4=(uint16_t)(deltaUtc>>16);
+    BKP->DR5=(uint16_t)~BKP->DR3;
+    BKP->DR6=(uint16_t)~BKP->DR4;
+    BKP->DR2=0x5ac3u;
+    PWR->CR&=~PWR_CR_DBP;
+    haveDelta=1;
+}
+void Guide_SetUTC(uint32_t t)
+{
+    taskENTER_CRITICAL();
+    usbUtc=t;utcBase=0;
+    taskEXIT_CRITICAL();
+}
+uint32_t Guide_UTC(void)
+{
+    uint32_t t,base;
+    taskENTER_CRITICAL();
+    base=utcBase; t=BSP_GetTick()-utcTick;
+    taskEXIT_CRITICAL();
+    if(!base || t>5000u)return 0;
+    return base+t/1000u;
+}
+static void update_utc(void)
+{
+    uint32_t t,ms=BSP_GetTick();
+    taskENTER_CRITICAL();
+    t=usbUtc; usbUtc=0;
+    taskEXIT_CRITICAL();
+    if(t && s_rtc)bind_utc(t);
+    if(s_rtc && haveDelta)t=rtc_count()+deltaUtc;
+    taskENTER_CRITICAL();
+    if(t){utcBase=t;utcTick=ms;}
+    else if(utcBase){
+        uint32_t seconds=(ms-utcTick)/1000u;
+        utcBase+=seconds; utcTick+=seconds*1000u;
+    }
+    taskEXIT_CRITICAL();
+}
+#endif
+
 static uint32_t pair(const char *p)
 {
     return (uint32_t)(p[0] - '0') * 10u + (uint32_t)(p[1] - '0');
@@ -144,6 +208,19 @@ uint32_t MOD_Clock_Now(void)
         RTC->CRL &= (uint16_t)~RTC_CRL_RSF;
         if (wait_rtc(RTC_CRL_RSF))
         {
+#if GUIDE_BOARD_TLS
+            if(BKP->DR1==RTC_TAG && BKP->DR2==0x5ac3u &&
+               (BKP->DR3^BKP->DR5)==0xffffu && (BKP->DR4^BKP->DR6)==0xffffu){
+                deltaUtc=((uint32_t)BKP->DR4<<16)|BKP->DR3;
+                haveDelta=1;
+            }
+            if(haveDelta && s_userTime){
+                uint32_t stamp=rtc_count()+deltaUtc;
+                BKP->DR2=0;
+                s_rtc=write_time(s_seconds);
+                if(s_rtc)bind_utc(stamp);
+            }else
+#endif
             s_rtc = (BKP->DR1 == RTC_TAG && !s_userTime) ? 1u : write_time(s_seconds);
         }
         PWR->CR &= ~PWR_CR_DBP;
@@ -151,6 +228,14 @@ uint32_t MOD_Clock_Now(void)
     else if (s_rtc && request)
     {
         PWR->CR |= PWR_CR_DBP;
+#if GUIDE_BOARD_TLS
+        if(haveDelta){
+            uint32_t stamp=rtc_count()+deltaUtc;
+            BKP->DR2=0;
+            s_rtc=write_time(s_seconds);
+            if(s_rtc)bind_utc(stamp);
+        }else
+#endif
         s_rtc = write_time(s_seconds);
         PWR->CR &= ~PWR_CR_DBP;
     }
@@ -159,5 +244,8 @@ uint32_t MOD_Clock_Now(void)
         if (RCC->BDCR & RCC_BDCR_LSERDY) { s_seconds = read_time(); }
         else { s_rtc = 0u; }
     }
+#if GUIDE_BOARD_TLS
+    update_utc();
+#endif
     return s_seconds;
 }

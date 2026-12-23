@@ -52,7 +52,7 @@
 /* ---------------- 内存分配 ---------------- */
 #define configSUPPORT_STATIC_ALLOCATION   0              /* 本工程只用动态分配（xTaskCreate） */
 #define configSUPPORT_DYNAMIC_ALLOCATION  1
-#define configTOTAL_HEAP_SIZE             ( 10 * 1024 )   /* 10KB 堆，64KB RAM 够用 */
+#define configTOTAL_HEAP_SIZE             ( 18 * 1024 )   /* 18KB 堆，64KB RAM 够用 */
 #define configAPPLICATION_ALLOCATED_HEAP  0
 #define configHEAP_CLEAR_MEMORY_ON_FREE   1
 
